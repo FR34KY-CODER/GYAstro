@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+pyswisseph
+pydantic
+sqlalchemy
+requests
