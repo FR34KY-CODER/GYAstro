@@ -1,6 +1,6 @@
 import math
 from typing import Dict
-
+from .dignity import calculate_dignities
 SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", 
          "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"]
 
@@ -171,10 +171,13 @@ def generate_all_vargas(planets_data: list) -> list:
             name = p.get("planet_name") or p.get("name")
             lon = p["longitude"]
             positions[name] = func(lon)
+            
+        dignities = calculate_dignities(positions)
         
         results.append({
             "varga_type": varga_name,
-            "positions": positions
+            "positions": positions,
+            "dignities": dignities
         })
         
     return results

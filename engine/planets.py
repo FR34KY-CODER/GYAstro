@@ -2,6 +2,7 @@ import swisseph as swe
 from math import floor
 from typing import Dict, List, Tuple
 from .ephemeris import get_julian_day, init_swe
+from .nakshatras import get_nakshatra_info, get_special_points
 
 PLANET_MAP = {
     "Sun": swe.SUN,
@@ -31,11 +32,16 @@ def calculate_planets(jd: float) -> List[Dict[str, float]]:
         speed = res[3]
         is_retrograde = speed < 0
         
+        nak_info = get_nakshatra_info(longitude)
+        sp_points = get_special_points(name, longitude, nak_info["index"])
+        
         results.append({
             "planet_name": name,
             "longitude": longitude,
             "latitude": latitude,
-            "is_retrograde": is_retrograde
+            "is_retrograde": is_retrograde,
+            "nakshatra_info": nak_info,
+            "special_points": sp_points
         })
     
     # Ketu is exactly 180 degrees from Rahu
@@ -44,11 +50,16 @@ def calculate_planets(jd: float) -> List[Dict[str, float]]:
     ketu_lon = (rahu_lon + 180.0) % 360.0
     ketu_lat = -rahu_lat # Latitude is diametrically opposite
     
+    ketu_nak = get_nakshatra_info(ketu_lon)
+    ketu_sp = get_special_points("Ketu", ketu_lon, ketu_nak["index"])
+    
     results.append({
         "planet_name": "Ketu",
         "longitude": ketu_lon,
         "latitude": ketu_lat,
-        "is_retrograde": True # Nodes are always considered retrograde in standard astrology
+        "is_retrograde": True, # Nodes are always considered retrograde in standard astrology
+        "nakshatra_info": ketu_nak,
+        "special_points": ketu_sp
     })
     
     return results

@@ -12,6 +12,9 @@ from engine.ephemeris import get_julian_day
 from engine.planets import calculate_planets, calculate_houses
 from engine.vargas import generate_all_vargas
 from engine.ashtakavarga import calculate_ashtakavarga
+from engine.upagrahas import calculate_all_upagrahas
+from engine.dasha import calculate_vimshottari_dasha
+from datetime import datetime
 
 app = FastAPI(title="Agentic Astrologer", version="1.0.0")
 
@@ -50,10 +53,21 @@ def compute_chart_logic(request: schemas.ChartRequestIn) -> Dict[str, Any]:
     # 5. Ashtakavarga
     ashtakavarga = calculate_ashtakavarga(planets, ascendant_lon)
     
+    # 6. Upagrahas and Dasha
+    sun_lon = next(p["longitude"] for p in planets if p["planet_name"] == "Sun")
+    moon_lon = next(p["longitude"] for p in planets if p["planet_name"] == "Moon")
+    
+    upagrahas = calculate_all_upagrahas(jd, request.latitude, request.longitude, sun_lon)
+    
+    birth_date = datetime(request.year, request.month, request.day, request.hour, request.minute, request.second)
+    dashas = calculate_vimshottari_dasha(moon_lon, birth_date, levels=3)
+    
     return {
         "planets": planets,
         "vargas": vargas,
-        "ashtakavarga": ashtakavarga
+        "ashtakavarga": ashtakavarga,
+        "upagrahas": upagrahas,
+        "dasha_periods": dashas
     }
 
 @app.post("/api/v1/chart/calculate", response_model=schemas.ChartResponse)
@@ -68,6 +82,8 @@ def calculate_chart(request: schemas.ChartRequestIn):
             planets=results["planets"],
             vargas=results["vargas"],
             ashtakavarga=results["ashtakavarga"],
+            dasha_periods=results["dasha_periods"],
+            upagrahas=results["upagrahas"],
             status="PROCESSED"
         )
     except Exception as e:
@@ -131,7 +147,9 @@ def process_pending_charts(db: Session):
                     planet_name=p["planet_name"],
                     longitude=p["longitude"],
                     latitude=p["latitude"],
-                    is_retrograde=p["is_retrograde"]
+                    is_retrograde=p["is_retrograde"],
+                    nakshatra_info=p.get("nakshatra_info"),
+                    special_points=p.get("special_points")
                 )
                 db.add(db_planet)
                 
@@ -140,9 +158,31 @@ def process_pending_charts(db: Session):
                 db_varga = db_models.DivisionalChart(
                     chart_id=req.id,
                     varga_type=v["varga_type"],
-                    positions=v["positions"]
+                    positions=v["positions"],
+                    dignities=v.get("dignities")
                 )
                 db.add(db_varga)
+                
+            # Save Dashas
+            for d in results["dasha_periods"]:
+                db_dasha = db_models.DashaPeriod(
+                    chart_id=req.id,
+                    level=d["level"],
+                    lord=d["lord"],
+                    start_date=d["start_date"],
+                    end_date=d["end_date"]
+                )
+                db.add(db_dasha)
+                
+            # Save Upagrahas
+            for u in results["upagrahas"]:
+                db_upagraha = db_models.Upagraha(
+                    chart_id=req.id,
+                    name=u["name"],
+                    longitude=u["longitude"],
+                    sign=u["sign"]
+                )
+                db.add(db_upagraha)
                 
             req.status = db_models.ChartStatus.PROCESSED
         except Exception as e:
@@ -169,6 +209,8 @@ def get_chart(chart_id: int, db: Session = Depends(get_db)):
         "id": req.id,
         "name": req.name,
         "status": req.status.value,
-        "planets": [{"planet_name": p.planet_name, "longitude": p.longitude, "latitude": p.latitude, "is_retrograde": p.is_retrograde} for p in req.planets],
-        "vargas": [{"varga_type": v.varga_type, "positions": v.positions} for v in req.vargas]
+        "planets": [{"planet_name": p.planet_name, "longitude": p.longitude, "latitude": p.latitude, "is_retrograde": p.is_retrograde, "nakshatra_info": p.nakshatra_info, "special_points": p.special_points} for p in req.planets],
+        "vargas": [{"varga_type": v.varga_type, "positions": v.positions, "dignities": v.dignities} for v in req.vargas],
+        "dasha_periods": [{"level": d.level, "lord": d.lord, "start_date": d.start_date, "end_date": d.end_date} for d in req.dashas],
+        "upagrahas": [{"name": u.name, "longitude": u.longitude, "sign": u.sign} for u in req.upagrahas]
     }
